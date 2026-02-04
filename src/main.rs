@@ -1,4 +1,5 @@
 use minifb::{Key, Window, WindowOptions};
+use rand::Rng;
 
 const WIDTH: usize = 2500;
 const HEIGHT: usize = 1500;
@@ -15,6 +16,14 @@ struct Cells {
 impl Cells {
     fn get(&self) -> u32 {
         self.contents[self.pointer]
+    }
+
+    fn set(&mut self, val: u32) {
+        self.contents[self.pointer] = val;
+    }
+
+    fn alive(&self) -> bool {
+        self.get() == WHITE_PIXEL
     }
 
     fn left(&mut self) -> &mut Self {
@@ -55,10 +64,23 @@ impl Cells {
 fn main() {
     let cells_per_row = WIDTH / CELL_SIZE;
     // even though these are fixed size - the amount of data is too large for the stack
-    let mut cells: Vec<u32> = vec![BLACK_PIXEL; (HEIGHT / CELL_SIZE) * cells_per_row];
-    cells[30] = WHITE_PIXEL;
-    cells[281] = WHITE_PIXEL;
-    cells[100] = WHITE_PIXEL;
+    let mut cell_contents = vec![BLACK_PIXEL; (HEIGHT / CELL_SIZE) * cells_per_row];
+
+    for _ in 0..6000 {
+        let rand_index: usize = rand::rng().random_range(0..cell_contents.len());
+        cell_contents[rand_index] = WHITE_PIXEL;
+    }
+
+    let mut cells = Cells {
+        contents: cell_contents,
+        cells_per_row: cells_per_row,
+        pointer: 0,
+    };
+
+    cells.set(WHITE_PIXEL);
+    cells.down().set(WHITE_PIXEL);
+    cells.right().set(WHITE_PIXEL);
+    cells.pointer = 0;
 
     let mut buffer: Vec<u32> = vec![BLACK_PIXEL; WIDTH * HEIGHT];
 
@@ -66,8 +88,8 @@ fn main() {
 
     while window.is_open() && !window.is_key_down(Key::Escape) {
         window.update_with_buffer(&buffer, WIDTH, HEIGHT).unwrap();
-        cells_to_buffer(&cells, &mut buffer, cells_per_row);
-        cells = time_step(&cells, cells_per_row);
+        cells_to_buffer(&cells.contents, &mut buffer, cells_per_row);
+        cells = time_step(cells);
     }
 }
 
@@ -114,79 +136,42 @@ fn cells_to_buffer(cells: &Vec<u32>, buffer: &mut Vec<u32>, cells_per_row: usize
     }
 }
 
-fn time_step(cells: &Vec<u32>, cells_per_row: usize) -> Vec<u32> {
-    let mut new_cells: Vec<u32> = Vec::new();
-    for (i, cell) in cells.iter().enumerate() {
-        let (left, right, up, down) = get_neighbour_indexes(i, cells_per_row, cells.len());
-        let (left, right, up, down) = (cells[left], cells[right], cells[up], cells[down]);
-        let new_val = match (*cell, left, right, up, down) {
-            (BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => WHITE_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => WHITE_PIXEL,
-
-            (WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => WHITE_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, BLACK_PIXEL) => WHITE_PIXEL,
-            (WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL, WHITE_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, BLACK_PIXEL) => BLACK_PIXEL,
-            (WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL) => WHITE_PIXEL,
-            (_, _, _, _, _) => 0x0000FF,
-        };
-        new_cells.push(new_val);
-    }
-    new_cells
+fn count_neighbours(cells: &mut Cells) -> u8 {
+    let mut count = 0;
+    #[rustfmt::skip]
+    {
+        if cells.up().alive() { count += 1 };
+        if cells.right().alive() { count += 1 };
+        if cells.down().alive() { count += 1 };
+        if cells.down().alive() { count += 1 };
+        if cells.left().alive() { count += 1 };
+        if cells.left().alive() { count += 1 };
+        if cells.up().alive() { count += 1 };
+        if cells.up().alive() { count += 1 };
+    };
+    cells.right().down(); // re-position
+    count
 }
 
-fn get_neighbour_indexes(
-    i: usize,
-    cells_per_row: usize,
-    len_cells: usize,
-) -> (usize, usize, usize, usize) {
-    let left_right = i % cells_per_row;
-    let left = match left_right {
-        0 => i + cells_per_row - 1, // is the leftmost cell so to the left is rightmost cell
-        _ => i - 1,
-    };
-    let right = match left_right {
-        x if x == cells_per_row - 1 => i + 1 - cells_per_row, // is the rightmost cell so to the right is leftmost cell
-        _ => i + 1,
-    };
-    let up: usize;
-    if i >= cells_per_row {
-        up = i - cells_per_row;
-    } else {
-        up = len_cells - cells_per_row + i;
-    };
-    let down: usize;
-    if i + cells_per_row < len_cells {
-        down = i + cells_per_row;
-    } else {
-        down = i % cells_per_row;
-    };
-    (left, right, up, down)
+fn time_step(mut cells: Cells) -> Cells {
+    let mut new_cell_contents: Vec<u32> = vec![];
+
+    cells.pointer = 0;
+    for _ in 1..=cells.contents.len() {
+        let num_neighbours = count_neighbours(&mut cells);
+        let new_cell = match num_neighbours {
+            2 => cells.get(), // remains the same
+            3 => WHITE_PIXEL, // birth or survive
+            _ => BLACK_PIXEL, // death
+        };
+        new_cell_contents.push(new_cell);
+        cells.pointer += 1;
+    }
+    Cells {
+        contents: new_cell_contents,
+        cells_per_row: cells.cells_per_row,
+        pointer: 0,
+    }
 }
 
 #[cfg(test)]
